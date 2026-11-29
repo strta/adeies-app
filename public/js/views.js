@@ -71,6 +71,7 @@ export function renderMonth(el) {
   const sl = shortLeave(state.days, kinds(), y, m, limit);
 
   el.innerHTML = `${noKindsNotice()}
+    <div class="month-layout"><section class="m-cal">
     <div class="month-nav">
       <button class="btn" data-nav="-1" aria-label="Προηγούμενος">‹</button>
       <h2>${MONTHS[m - 1]} ${y}</h2>
@@ -85,6 +86,7 @@ export function renderMonth(el) {
       ${y !== now[0] || m !== now[1] ? `<button class="btn small" data-today>Σήμερα</button>` : ""}
     </div>
 
+    </section><section class="m-side">
     <h2>Σύνοψη μήνα</h2>
     <div class="kpis">
       <div class="kpi"><div class="v">${ot.totalWork}</div><div class="l">Ώρες υπερωρίας (καθημερινές)</div></div>
@@ -106,7 +108,8 @@ export function renderMonth(el) {
         <tbody>${[...ot.work.map((r) => ({ ...r, h: false })), ...ot.hol.map((r) => ({ ...r, h: true }))].map((r) =>
           `<tr><td>${WEEKDAYS[weekday(r.iso)]} ${r.date}${r.h ? ' <span class="badge warn">αργία</span>' : ""}</td><td>${esc(r.time)}</td><td class="num">${r.hours}</td></tr>`).join("")}</tbody>
       </table></div>` : ""}
-    </div>`;
+    </div>
+    </section></div>`;
 
   el.querySelectorAll("[data-nav]").forEach((b) => b.addEventListener("click", () => { slideDir = Number(b.dataset.nav); setCur(y, m + slideDir); renderMonth(el); }));
   // Σάρωση αριστερά/δεξιά πάνω στο ημερολόγιο → επόμενος/προηγούμενος μήνας

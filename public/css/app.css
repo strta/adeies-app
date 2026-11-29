@@ -183,3 +183,21 @@ dialog .scroll-y table.t th:first-child, dialog .scroll-y table.t td:first-child
 @keyframes calInRight { from { transform: translateX(40px); opacity: .3; } to { transform: none; opacity: 1; } }
 @keyframes calInLeft { from { transform: translateX(-40px); opacity: .3; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .cal.in-right, .cal.in-left { animation: none; } }
+
+/* Υπολογιστής: η εφαρμογή απλώνεται στο πλάτος της οθόνης */
+@media (min-width: 900px) {
+  main { max-width: none; margin-right: 0; padding: 16px 24px 40px; }
+}
+@media (min-width: 1800px) { main { max-width: 1640px; } }
+/* Ημερολόγιο: σε φαρδιά οθόνη, σύνοψη/σημείωμα δίπλα στο ημερολόγιο και κελιά που γεμίζουν το ύψος */
+@media (min-width: 1200px) {
+  .month-layout { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(320px, 1fr); gap: 20px; align-items: start; }
+  .m-side { position: sticky; top: 72px; max-height: calc(100vh - 88px); overflow-y: auto; }
+  .m-side > h2:first-child { margin-top: 0; }
+  .m-side .kpis { grid-template-columns: 1fr 1fr; }
+  .day { min-height: clamp(82px, calc((100vh - 230px) / 6), 150px); }
+  .day .n { font-size: 1rem; }
+}
+@media (min-width: 900px) and (max-width: 1199px) {
+  .day { min-height: clamp(82px, calc((100vh - 260px) / 6), 130px); }
+}
