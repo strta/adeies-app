@@ -259,6 +259,8 @@ async function applicationDialog(iso, code) {
   let body = "";
   if (form === "adeia") {
     body = `<label>Είδος στο έντυπο</label><select name="box">${ADEIA_BOXES.map((x) => `<option ${x === sub ? "selected" : ""}>${x}</option>`).join("")}</select>
+      <div id="otherBox" ${sub === "Άλλη" ? "" : "hidden"}><label>Περιγραφή (γράφεται κάτω από το «Άλλη»)</label>
+        <input name="otherText" maxlength="80" value="${esc(sub === "Άλλη" ? kindName(code) : "")}" placeholder="π.χ. Ειδική άδεια εξετάσεων"></div>
       <div class="grid2"><div><label>Από</label><input type="date" name="from" value="${b.from}" required></div>
       <div><label>Έως και</label><input type="date" name="to" value="${b.to}" required></div></div>
       <label>Ημέρες</label><input type="number" name="days" value="${b.days}" min="1" required>${dateRow}`;
@@ -280,6 +282,8 @@ async function applicationDialog(iso, code) {
   const { action, data } = await dialog(`<h3>📄 ${FORMS[form].title}</h3>${body}
     <div class="dlg-actions"><button class="btn" value="cancel" formnovalidate>Άκυρο</button><button class="btn primary" value="ok">Word</button></div>`, (f) => {
     // αλλαγή ωρών ή «έως» → υπολογισμός «από»
+    const box = f.querySelector("[name=box]"), other = f.querySelector("#otherBox");
+    box?.addEventListener("change", () => { other.hidden = box.value !== "Άλλη"; if (!other.hidden) other.querySelector("input").focus(); });
     const hours = f.querySelector("[name=hours]"), to = f.querySelector("[name=toTime]"), fr = f.querySelector("[name=fromTime]"), type = f.querySelector("[name=type]");
     const upd = () => { if (type.value === "Βραδεία Προσέλευση") { fr.value = "07:00"; to.value = addMin("07:00", 60 * Number(hours.value || 0)); } else fr.value = addMin(to.value, -60 * Number(hours.value || 0)); };
     hours?.addEventListener("input", upd); to?.addEventListener("change", () => { if (type.value !== "Βραδεία Προσέλευση") upd(); }); type?.addEventListener("change", upd);
@@ -288,7 +292,8 @@ async function applicationDialog(iso, code) {
   const v = { today: dmy(data.today) };
   let opts = {}, name;
   if (form === "adeia") {
-    Object.assign(v, { from: dmy(data.from), to: dmy(data.to), days: data.days });
+    const other = data.box === "Άλλη" ? (data.otherText || "").trim() : "";
+    Object.assign(v, { from: dmy(data.from), to: dmy(data.to), days: data.days, otherText: other || "………………………………………………………" });
     opts = { check: [data.box] };
     name = `Αίτηση ${data.box} ${dmy(data.from).replace(/\//g, "-")}.docx`;
   } else if (form === "diwri") {

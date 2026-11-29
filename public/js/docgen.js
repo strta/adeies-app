@@ -41,7 +41,7 @@ export const TEMPLATES = {
     fields: ["curMonth", "curYear", "WordHours", "NumHours", "WordHoursArgia", "NumHoursArgia", "tblHours", "tblHoursArgia",
       "s_title1", "s_name1", "s_title2", "s_title2b", "s_name2", ...COMMON] },
   adeia: { file: "aitisi-adeias.docx", title: "Αίτηση άδειας", required: ["from"],
-    fields: ["today", "from", "to", "days", ...COMMON], note: "Κουτάκια (☐) με ετικέτες όπως «Κανονική Άδεια», «Ρεπό Οφειλόμενο» κ.λπ. τσεκάρονται αυτόματα." },
+    fields: ["today", "from", "to", "days", "otherText", ...COMMON], note: "Κουτάκια (☐) με ετικέτες όπως «Κανονική Άδεια», «Ρεπό Οφειλόμενο» κ.λπ. τσεκάρονται αυτόματα. Το {{otherText}} είναι η περιγραφή κάτω από το «Άλλη»." },
   diwri: { file: "aitisi-diwris.docx", title: "Αίτηση δίωρης / μονόωρης", required: ["date"],
     fields: ["today", "date", "hours", "hoursLabel", "fromTime", "toTime", ...COMMON], note: "Κουτάκια «Άδεια Εξόδου», «Βραδεία Προσέλευση», «ΓΙΑ ΥΠΗΡΕΣΙΑ», «ΓΙΑ ΙΔΙΩΤΙΚΟΥΣ ΛΟΓΟΥΣ»." },
   anarrotiki: { file: "aitisi-anarrotikis.docx", title: "Αίτηση αναρρωτικής", required: ["from"],
