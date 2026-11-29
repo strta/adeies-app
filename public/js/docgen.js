@@ -31,11 +31,77 @@ function tableXml(head, rows) {
     tr(head) + rows.map((r) => tr([r.date, r.time, String(r.hours)])).join("") + `</w:tbl>`;
 }
 
-async function templateBytes(template) {
-  if (template?.b64) return Uint8Array.from(atob(template.b64), (c) => c.charCodeAt(0));
-  const res = await fetch("/templates/ypereories.docx");
-  if (!res.ok) throw new Error("Δεν βρέθηκε το πρότυπο");
+// =====================================================================================
+// Πρότυπα: αρχικά στο /templates, ή δικά σου (Firestore config/tpl_<id>)
+// =====================================================================================
+const COMMON = ["p_lastName", "p_firstName", "p_fatherName", "p_fullName", "p_specialty", "p_direction", "p_department",
+  "p_address", "p_city", "p_postcode", "p_prefecture", "p_phone", "signature"];
+export const TEMPLATES = {
+  ypereories: { file: "ypereories.docx", title: "Σημείωμα υπερωριών", required: ["tblHours"],
+    fields: ["curMonth", "curYear", "WordHours", "NumHours", "WordHoursArgia", "NumHoursArgia", "tblHours", "tblHoursArgia",
+      "s_title1", "s_name1", "s_title2", "s_title2b", "s_name2", ...COMMON] },
+  adeia: { file: "aitisi-adeias.docx", title: "Αίτηση άδειας", required: ["from"],
+    fields: ["today", "from", "to", "days", ...COMMON], note: "Κουτάκια (☐) με ετικέτες όπως «Κανονική Άδεια», «Ρεπό Οφειλόμενο» κ.λπ. τσεκάρονται αυτόματα." },
+  diwri: { file: "aitisi-diwris.docx", title: "Αίτηση δίωρης / μονόωρης", required: ["date"],
+    fields: ["today", "date", "hours", "hoursLabel", "fromTime", "toTime", ...COMMON], note: "Κουτάκια «Άδεια Εξόδου», «Βραδεία Προσέλευση», «ΓΙΑ ΥΠΗΡΕΣΙΑ», «ΓΙΑ ΙΔΙΩΤΙΚΟΥΣ ΛΟΓΟΥΣ»." },
+  anarrotiki: { file: "aitisi-anarrotikis.docx", title: "Αίτηση αναρρωτικής", required: ["from"],
+    fields: ["today", "sickText", "from", "to", "days", ...COMMON], note: "Η παράγραφος με {{sickText}} κρατιέται για υπεύθυνη δήλωση, εκείνη με {{to}} για ιατρική γνωμάτευση." },
+};
+export const b64ToBytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+/** Τα bytes του προτύπου: το δικό σου αν υπάρχει, αλλιώς το αρχικό */
+export async function templateBytes(id, templates = {}) {
+  if (templates[id]?.b64) return b64ToBytes(templates[id].b64);
+  const res = await fetch("/templates/" + TEMPLATES[id].file);
+  if (!res.ok) throw new Error("Δεν βρέθηκε το πρότυπο " + TEMPLATES[id].file);
   return new Uint8Array(await res.arrayBuffer());
+}
+
+/**
+ * Το Word συχνά «σπάει» ένα {{πεδίο}} σε πολλά κομμάτια κειμένου (π.χ. μετά από διόρθωση ορθογραφίας).
+ * Εδώ ενώνονται ξανά ώστε να αντικατασταθούν σωστά. Αφαιρούνται και κενά μέσα στις αγκύλες.
+ */
+export function fixSplitPlaceholders(xml) {
+  return xml.replace(/<w:p\b(?:(?!<w:p\b).)*?<\/w:p>/gs, (p) => {
+    const re = /(<w:t(?: [^>]*)?>)([^<]*)(<\/w:t>)/g;
+    const nodes = [];
+    let m;
+    while ((m = re.exec(p))) nodes.push({ open: m[1], start: m.index, len: m[0].length, chars: [...m[2]] });
+    const full = nodes.map((n) => n.chars.join("")).join("");
+    if (!full.includes("{")) return p;
+    // θέση κάθε χαρακτήρα → (κόμβος, δείκτης)
+    const map = [];
+    nodes.forEach((n, ni) => n.chars.forEach((_, ci) => map.push([ni, ci])));
+    const ph = /\{\s*\{\s*(\w+)\s*\}\s*\}/g;
+    let changed = false;
+    while ((m = ph.exec(full))) {
+      const [s, e] = [m.index, m.index + m[0].length];
+      const clean = `{{${m[1]}}}`;
+      if (m[0] === clean && map[s][0] === map[e - 1][0]) continue;
+      for (let i = s; i < e; i++) { const [ni, ci] = map[i]; nodes[ni].chars[ci] = ""; }
+      const [ni, ci] = map[s];
+      nodes[ni].chars[ci] = clean;
+      changed = true;
+    }
+    if (!changed) return p;
+    let out = p;
+    for (let i = nodes.length - 1; i >= 0; i--) {
+      const n = nodes[i];
+      const open = n.open.includes("xml:space") ? n.open : n.open.replace("<w:t", '<w:t xml:space="preserve"');
+      out = out.slice(0, n.start) + open + n.chars.join("") + "</w:t>" + out.slice(n.start + n.len);
+    }
+    return out;
+  });
+}
+
+/** Έλεγχος προτύπου πριν την αποθήκευση: επιστρέφει { fields, missing } */
+export async function checkTemplate(id, bytes) {
+  const Zip = await JSZip();
+  const zip = await Zip.loadAsync(bytes);
+  const f = zip.file("word/document.xml");
+  if (!f) throw new Error("Δεν είναι έγγραφο Word (.docx)");
+  const xml = fixSplitPlaceholders(await f.async("string"));
+  const fields = [...new Set([...xml.matchAll(/\{\{(\w+)\}\}/g)].map((x) => x[1]))];
+  return { fields, missing: TEMPLATES[id].required.filter((r) => !fields.includes(r)) };
 }
 
 // =====================================================================================
@@ -76,11 +142,11 @@ async function applySignature(zip, doc, sig) {
 }
 
 /** Φτιάχνει το .docx για τον μήνα και επιστρέφει { blob, name, rows } */
-export async function buildOvertimeDoc({ days, settings, template, signature, profile }, y, m) {
+export async function buildOvertimeDoc({ days, settings, templates, signature, profile }, y, m) {
   const rows = overtimeRows(days, y, m, settings);
   const Zip = await JSZip();
-  const zip = await Zip.loadAsync(await templateBytes(template));
-  let doc = await zip.file("word/document.xml").async("string");
+  const zip = await Zip.loadAsync(await templateBytes("ypereories", templates));
+  let doc = fixSplitPlaceholders(await zip.file("word/document.xml").async("string"));
   const values = {
     curMonth: MONTHS_ACC[m - 1], curYear: String(y),
     NumHours: String(rows.totalWork), WordHours: greekWords(rows.totalWork),
@@ -157,15 +223,12 @@ function checkBoxes(doc, labels) {
 
 /**
  * values: { today, from, to, days, date, hours, fromTime, toTime, sickText, ... }
- * opts: { check: [ετικέτες], dropParaWith: [κείμενο], signature: {b64,w,h} | null, profile: {...} }
+ * opts: { check: [ετικέτες], dropParaWith: [κείμενο], signature: {b64,w,h} | null, profile: {...}, templates: {...} }
  */
 export async function buildForm(kind, values, opts = {}) {
-  const f = FORMS[kind];
-  const res = await fetch("/templates/" + f.file);
-  if (!res.ok) throw new Error("Δεν βρέθηκε το πρότυπο " + f.file);
   const Zip = await JSZip();
-  const zip = await Zip.loadAsync(await res.arrayBuffer());
-  let doc = await zip.file("word/document.xml").async("string");
+  const zip = await Zip.loadAsync(await templateBytes(kind, opts.templates));
+  let doc = fixSplitPlaceholders(await zip.file("word/document.xml").async("string"));
   // ολόκληρες παράγραφοι που δεν χρειάζονται (π.χ. το 2ο σκέλος της αναρρωτικής)
   for (const t of opts.dropParaWith || []) {
     doc = doc.replace(new RegExp(`<w:p\\b(?:(?!<w:p\\b).)*?${t.replace(/[{}]/g, "\\$&")}.*?</w:p>`, "s"), "");

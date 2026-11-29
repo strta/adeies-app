@@ -1,13 +1,13 @@
 // Οθόνες της εφαρμογής.
 import {
-  state, setDay, setDays, saveKinds, saveSettings, saveTemplate, saveSignature, saveProfile, saveRepo, deleteRepo, saveBlood, deleteBlood,
+  state, setDay, setDays, saveKinds, saveSettings, saveTemplate, saveTemplateLegacyClear, saveSignature, saveProfile, saveRepo, deleteRepo, saveBlood, deleteBlood,
   importOts, importHistory, backupData, logout, DEMO,
 } from "./store.js";
 import {
   MONTHS, WEEKDAYS, isoOf, parts, addDays, daysInMonth, weekday, dmy, todayIso, eachDay, greekHolidays, holidayName,
   kindMap, monthStats, yearStats, balances, overtimeRows, reconcile, HOLIDAY, blockAround, shortLeave, shortHoursOf,
 } from "./logic.js";
-import { buildOvertimeDoc, download, loadScript, buildForm, formFor, FORMS, ADEIA_BOXES, prepareSignature } from "./docgen.js";
+import { buildOvertimeDoc, download, loadScript, buildForm, formFor, FORMS, ADEIA_BOXES, prepareSignature, TEMPLATES, templateBytes, checkTemplate } from "./docgen.js";
 import { DEFAULT_KINDS, DEFAULT_SETTINGS, PROFILE_FIELDS, PROFILE_DERIVED, SIGNER_DEFAULTS } from "./defaults.js";
 import { esc, toast, dialog, confirmDlg } from "./ui.js";
 import { OWNER_EMAIL } from "./config.js";
@@ -131,7 +131,7 @@ export function renderMonth(el) {
   el.querySelector("[data-doc]")?.addEventListener("click", async (ev) => {
     ev.target.disabled = true;
     try {
-      const { blob, name } = await buildOvertimeDoc({ days: state.days, settings: settings(), template: state.template, signature: autoSig(), profile: state.profile }, y, m);
+      const { blob, name } = await buildOvertimeDoc({ days: state.days, settings: settings(), templates: state.templates, signature: autoSig(), profile: state.profile }, y, m);
       download(blob, name);
       toast("Κατέβηκε: " + name);
     } catch (e) { console.error(e); toast("Σφάλμα: " + e.message, 5000); }
@@ -304,6 +304,7 @@ async function applicationDialog(iso, code) {
   }
   opts.signature = data.sign ? state.signature : null;
   opts.profile = state.profile;
+  opts.templates = state.templates;
   const blob = await buildForm(form, v, opts);
   download(blob, name);
   toast("Κατέβηκε: " + name);
@@ -622,15 +623,20 @@ export function renderSettings(el) {
       ${state.signature ? `<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="autoSign" style="width:auto" ${s.autoSign !== false ? "checked" : ""}> Αυτόματα σε όλα τα έγγραφα</label>` : ""}
     </div>
 
-    <h2>Πρότυπο σημειώματος υπερωριών</h2>
-    <div class="card">
-      <div>${state.template?.name ? `Δικό σου πρότυπο: <b>${esc(state.template.name)}</b>` : "Χρησιμοποιείται το αρχικό πρότυπο."}</div>
-      <p class="muted">Για αλλαγές (π.χ. υπογράφοντες): κατέβασε το πρότυπο, άλλαξέ το στο Word κρατώντας τα πεδία
-        {{curMonth}} {{curYear}} {{WordHours}} {{NumHours}} {{WordHoursArgia}} {{NumHoursArgia}} {{tblHours}} {{tblHoursArgia}}, και ανέβασέ το.</p>
-      <div class="row wrap"><button class="btn" id="tplGet">⬇ Πρότυπο</button>
-        <label class="btn" style="margin:0;color:var(--text)">⬆ Ανέβασμα<input type="file" id="tplPut" accept=".docx" hidden></label>
-        ${state.template?.name ? `<button class="btn danger" id="tplReset">Επαναφορά αρχικού</button>` : ""}</div>
-    </div>`;
+    <h2>Πρότυπα εγγράφων</h2>
+    <p class="muted" style="margin-top:0">Κατέβασε ένα πρότυπο, άλλαξέ το στο Word (κείμενο, εμφάνιση, θέσεις) κρατώντας τα <b>{{πεδία}}</b>, και ανέβασέ το.
+      Αποθηκεύεται μόνο στον λογαριασμό σου. Με «Επαναφορά» γυρνάς στο αρχικό.</p>
+    <div class="bal-grid">${Object.entries(TEMPLATES).map(([id, t]) => `<div class="card">
+      <b>${esc(t.title)}</b>
+      <div class="muted">${state.templates[id]?.name ? `Δικό σου: ${esc(state.templates[id].name)}${state.templates[id].updatedAt ? ` · ${new Date(state.templates[id].updatedAt).toLocaleDateString("el-GR")}` : ""}` : "Αρχικό πρότυπο"}</div>
+      <details style="margin:6px 0"><summary class="muted" style="cursor:pointer">Πεδία</summary>
+        <div style="font-size:.78rem;line-height:1.6">${t.fields.map((f) => `<code>{{${f}}}</code>`).join(" ")}</div>
+        ${t.note ? `<div class="muted" style="font-size:.78rem;margin-top:4px">${esc(t.note)}</div>` : ""}</details>
+      <div class="row wrap">
+        <button class="btn small" data-tget="${id}">⬇ Λήψη</button>
+        <label class="btn small" style="margin:0;color:var(--text)">⬆ Ανέβασμα<input type="file" data-tput="${id}" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden></label>
+        ${state.templates[id]?.b64 ? `<button class="btn small danger" data-treset="${id}">Επαναφορά</button>` : ""}
+      </div></div>`).join("")}</div>`;
 
   el.querySelector("#logout").addEventListener("click", async () => { if (await confirmDlg(DEMO ? "Διαγραφή όλων των δοκιμαστικών δεδομένων;" : "Αποσύνδεση;", "OK", DEMO)) logout(); });
   el.querySelector("#histFile").addEventListener("change", async (ev) => {
@@ -680,24 +686,35 @@ export function renderSettings(el) {
     await saveKinds(out);
     toast("Αποθηκεύτηκαν τα είδη");
   });
-  el.querySelector("#tplGet").addEventListener("click", async () => {
-    const blob = state.template?.b64 ? new Blob([Uint8Array.from(atob(state.template.b64), (c) => c.charCodeAt(0))]) : await (await fetch("/templates/ypereories.docx")).blob();
-    download(blob, state.template?.name || "Πρότυπο υπερωριών.docx");
-  });
-  el.querySelector("#tplPut").addEventListener("change", async (ev) => {
-    const f = ev.target.files[0]; if (!f) return;
+  el.querySelectorAll("[data-tget]").forEach((btn) => btn.addEventListener("click", async () => {
+    const id = btn.dataset.tget;
+    const bytes = await templateBytes(id, state.templates);
+    download(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }),
+      state.templates[id]?.name || `Πρότυπο - ${TEMPLATES[id].title}.docx`);
+  }));
+  el.querySelectorAll("[data-tput]").forEach((inp) => inp.addEventListener("change", async (ev) => {
+    const id = inp.dataset.tput, f = ev.target.files[0];
+    if (!f) return;
     try {
-      if (f.size > 700000) throw new Error("Το αρχείο είναι πολύ μεγάλο (μέγιστο 700 KB)");
+      if (f.size > 700000) throw new Error("Το αρχείο είναι πολύ μεγάλο (μέγιστο 700 KB) — αφαίρεσε μεγάλες εικόνες");
       const buf = new Uint8Array(await f.arrayBuffer());
-      const JSZip = await loadScript("/vendor/jszip.min.js", "JSZip");
-      const xml = await (await JSZip.loadAsync(buf)).file("word/document.xml").async("string");
-      if (!xml.includes("{{tblHours}}")) throw new Error("Το πρότυπο δεν έχει το πεδίο {{tblHours}} (ίσως το Word το «έσπασε» — γράψ' το ξανά μονοκόμματο)");
+      const { fields, missing } = await checkTemplate(id, buf);
+      if (missing.length) throw new Error(`Λείπει το πεδίο ${missing.map((x) => `{{${x}}}`).join(", ")} — δεν αποθηκεύτηκε`);
+      const unknown = fields.filter((x) => !TEMPLATES[id].fields.includes(x));
+      if (unknown.length && !(await confirmDlg(`Άγνωστα πεδία: ${unknown.map((x) => `{{${x}}}`).join(", ")} — θα βγουν «……». Αποθήκευση;`, "Αποθήκευση"))) return;
       let bin = ""; buf.forEach((b) => { bin += String.fromCharCode(b); });
-      await saveTemplate({ name: f.name, b64: btoa(bin), updatedAt: new Date().toISOString() });
-      toast("Αποθηκεύτηκε το πρότυπο");
-    } catch (e) { toast("Σφάλμα: " + e.message, 6000); }
+      await saveTemplate(id, { name: f.name, b64: btoa(bin), updatedAt: new Date().toISOString() });
+      toast(`Αποθηκεύτηκε: ${TEMPLATES[id].title}`);
+    } catch (e) { toast("Σφάλμα: " + e.message, 7000); }
     ev.target.value = "";
-  });
+  }));
+  el.querySelectorAll("[data-treset]").forEach((btn) => btn.addEventListener("click", async () => {
+    const id = btn.dataset.treset;
+    if (!(await confirmDlg(`Επαναφορά του αρχικού προτύπου «${TEMPLATES[id].title}»;`, "Επαναφορά", true))) return;
+    await saveTemplate(id, {});
+    if (id === "ypereories" && state.templates.ypereories) await saveTemplateLegacyClear();
+    toast("Επαναφέρθηκε το αρχικό");
+  }));
   el.querySelector("#prof").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const d = Object.fromEntries([...new FormData(ev.target).entries()].map(([k, v]) => [k, String(v).trim()]));

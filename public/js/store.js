@@ -8,7 +8,7 @@ export const state = {
   user: null, ready: false,
   days: {},          // { "2026-11-25": { k, o, n } } — όλα τα έτη μαζί
   years: {},         // { 2026: {...} } ίδια δεδομένα ανά έτος (όπως αποθηκεύονται)
-  kinds: [], settings: {}, repo: [], blood: [], ots: [], otsMeta: null, template: null, signature: null, profile: {},
+  kinds: [], settings: {}, repo: [], blood: [], ots: [], otsMeta: null, templates: {}, signature: null, profile: {},
 };
 
 const listeners = new Set();
@@ -21,6 +21,13 @@ function notify() {
 }
 function rebuildDays() {
   state.days = Object.assign({}, ...Object.values(state.years));
+}
+/** Δικά σου πρότυπα: config/tpl_<id> (και το παλιό config/template = σημείωμα υπερωριών) */
+function templatesFrom(cfg) {
+  const t = {};
+  if (cfg.template?.b64) t.ypereories = cfg.template;
+  Object.entries(cfg).forEach(([k, v]) => { if (k.startsWith("tpl_")) { if (v?.b64) t[k.slice(4)] = v; else if (k === "tpl_ypereories") delete t.ypereories; } });
+  return t;
 }
 const byDate = (a, b) => (b.date || "").localeCompare(a.date || "");
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -52,7 +59,7 @@ async function firebaseBackend() {
       const m = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()]));
       state.kinds = (m.kinds?.list || []).slice().sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
       state.settings = m.settings || {};
-      state.template = m.template || null;
+      state.templates = templatesFrom(m);
       state.signature = m.signature?.b64 ? m.signature : null;
       state.profile = m.profile || {};
       done("config");
@@ -113,7 +120,7 @@ function demoBackend() {
     rebuildDays();
     state.kinds = (db.config?.kinds?.list || []).slice().sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
     state.settings = db.config?.settings || {};
-    state.template = db.config?.template || null;
+    state.templates = templatesFrom(db.config || {});
     state.signature = db.config?.signature?.b64 ? db.config.signature : null;
     state.profile = db.config?.profile || {};
     state.repo = Object.entries(db.repo || {}).map(([id, d]) => ({ id, ...d })).sort(byDate);
@@ -162,7 +169,8 @@ export const setDay = (iso, entry) => setDays({ [iso]: entry });
 
 export const saveKinds = (list) => fb.putConfig("kinds", { list });
 export const saveSettings = (data) => fb.putConfig("settings", data, true);
-export const saveTemplate = (data) => fb.putConfig("template", data);
+export const saveTemplate = (id, data) => fb.putConfig("tpl_" + id, data);
+export const saveTemplateLegacyClear = () => fb.putConfig("template", {});
 export const saveSignature = (data) => fb.putConfig("signature", data);
 export const saveProfile = (data) => fb.putConfig("profile", data);
 export const saveRepo = (r) => fb.putItem("repo", r.id || newId(), { date: r.date, signer: r.signer || "", reason: r.reason || "", days: Number(r.days) || 0, kind: r.kind || "ΡΕΠ" });
