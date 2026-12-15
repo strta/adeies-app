@@ -39,6 +39,8 @@ function backup() {
     kinds: (config.kinds && config.kinds.list) || [],
     profile: config.profile || {},
     signature: config.signature && config.signature.b64 ? config.signature : null,
+    templates: Object.fromEntries(Object.keys(config).filter((k) => k.indexOf("tpl_") === 0 && config[k].b64)
+      .map((k) => [k.slice(4), config[k]])),
     repo: col("repo").map(strip),
     blood: col("blood").map(strip),
     days: days,

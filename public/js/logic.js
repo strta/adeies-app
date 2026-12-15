@@ -228,6 +228,9 @@ export function reconcile(days, ots, kinds, from, to) {
   const km = kindMap(kinds);
   const holidays = {};
   for (const [iso, e] of Object.entries(days)) if (e.k === HOLIDAY) holidays[iso] = true;
+  // και οι επίσημες αργίες (ακόμα κι αν δεν έχουν καταχωρηθεί ως ΑΡΓ)
+  const y0 = Math.max(2000, Number(from.slice(0, 4))), y1 = Math.min(2100, Number(to.slice(0, 4)));
+  for (let y = y0; y <= y1; y++) Object.keys(greekHolidays(y)).forEach((d) => { holidays[d] = true; });
   const od = otsDays(ots, kinds, holidays);
   const rows = [];
   let ok = 0;

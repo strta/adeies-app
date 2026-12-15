@@ -5,7 +5,7 @@ import { parts } from "./logic.js";
 export const DEMO = !firebaseConfig.apiKey || new URLSearchParams(location.search).has("demo");
 
 export const state = {
-  user: null, ready: false,
+  user: null, ready: false, error: null,
   days: {},          // { "2026-11-25": { k, o, n } } — όλα τα έτη μαζί
   years: {},         // { 2026: {...} } ίδια δεδομένα ανά έτος (όπως αποθηκεύονται)
   kinds: [], settings: {}, repo: [], blood: [], ots: [], otsMeta: null, templates: {}, signature: null, profile: {},
@@ -50,11 +50,16 @@ async function firebaseBackend() {
   function listen() {
     const loaded = new Set();
     const done = (k) => { loaded.add(k); if (loaded.size >= 4) state.ready = true; notify(); };
+    const fail = (k) => (e) => {
+      console.error(k, e);
+      state.error = e.code === "permission-denied" ? "Δεν υπάρχει πρόσβαση στα δεδομένα (κανόνες ασφαλείας)." : `Σφάλμα φόρτωσης (${k}): ${e.message}`;
+      done(k);
+    };
     unsubs.push(fs.onSnapshot(fs.collection(db, "years"), (snap) => {
       state.years = {};
       snap.docs.forEach((d) => { state.years[d.id] = d.data().days || {}; });
       rebuildDays(); done("years");
-    }, (e) => console.error("years", e)));
+    }, fail("years")));
     unsubs.push(fs.onSnapshot(fs.collection(db, "config"), (snap) => {
       const m = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()]));
       state.kinds = (m.kinds?.list || []).slice().sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
@@ -63,23 +68,24 @@ async function firebaseBackend() {
       state.signature = m.signature?.b64 ? m.signature : null;
       state.profile = m.profile || {};
       done("config");
-    }, (e) => console.error("config", e)));
+    }, fail("config")));
     unsubs.push(fs.onSnapshot(fs.collection(db, "repo"), (snap) => {
       state.repo = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort(byDate); done("repo");
-    }));
+    }, fail("repo")));
     unsubs.push(fs.onSnapshot(fs.collection(db, "blood"), (snap) => {
       state.blood = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort(byDate); notify();
-    }));
+    }, (e) => console.error("blood", e)));
     unsubs.push(fs.onSnapshot(fs.collection(db, "ots"), (snap) => {
       state.ots = snap.docs.filter((d) => d.id !== "meta").flatMap((d) => d.data().rows || []);
       state.otsMeta = snap.docs.find((d) => d.id === "meta")?.data() || null;
       done("ots");
-    }));
+    }, fail("ots")));
   }
   return {
     onAuth(cb) {
       authMod.onAuthStateChanged(auth, (user) => {
         unsubs.splice(0).forEach((u) => u());
+        state.ready = false; state.error = null;
         if (user && user.email === OWNER_EMAIL) { state.user = user; listen(); }
         else { state.user = null; if (user) authMod.signOut(auth); }
         cb(user);
@@ -95,6 +101,19 @@ async function firebaseBackend() {
     },
     logout: () => authMod.signOut(auth),
     putYear: (y, days) => fs.setDoc(fs.doc(db, "years", String(y)), { days, updatedAt: fs.serverTimestamp() }),
+    /** Αλλάζει μόνο τις συγκεκριμένες ημέρες (όχι όλο το έτος) — έτσι δύο συσκευές δεν «σβήνουν» η μία τις αλλαγές της άλλης */
+    async putDays(y, changes) {
+      const ref = fs.doc(db, "years", String(y));
+      const args = [];
+      for (const [iso, entry] of Object.entries(changes)) args.push(new fs.FieldPath("days", iso), entry ?? fs.deleteField());
+      try {
+        await fs.updateDoc(ref, ...args, "updatedAt", fs.serverTimestamp());
+      } catch (e) {
+        if (e.code !== "not-found") throw e;
+        const days = Object.fromEntries(Object.entries(changes).filter(([, v]) => v));
+        await fs.setDoc(ref, { days, updatedAt: fs.serverTimestamp() }, { merge: true });
+      }
+    },
     putConfig: (id, data, merge = false) => fs.setDoc(fs.doc(db, "config", id), data, { merge }),
     putItem: (col, id, data) => fs.setDoc(fs.doc(db, col, id), data),
     delItem: (col, id) => fs.deleteDoc(fs.doc(db, col, id)),
@@ -135,6 +154,10 @@ function demoBackend() {
     onAuth(cb) { state.user = { email: "δοκιμή", displayName: "Δοκιμαστική λειτουργία" }; apply(); cb(state.user); },
     login: async () => {}, logout: async () => { localStorage.removeItem(LS); location.reload(); },
     putYear: (y, days) => w(() => { (db.years ||= {})[y] = days; }),
+    putDays: (y, changes) => w(() => {
+      const d = ((db.years ||= {})[y] ||= {});
+      for (const [iso, e] of Object.entries(changes)) { if (e) d[iso] = e; else delete d[iso]; }
+    }),
     putConfig: (id, data, merge = false) => w(() => { db.config ||= {}; db.config[id] = merge ? { ...db.config[id], ...data } : data; }),
     putItem: (col, id, data) => w(() => { (db[col] ||= {})[id] = data; }),
     delItem: (col, id) => w(() => { delete db[col]?.[id]; }),
@@ -154,16 +177,18 @@ export const logout = () => fb.logout();
 
 /** Αλλαγή πολλών ημερών: { iso: entry | null } */
 export async function setDays(changes) {
-  const touched = {};
+  const touched = {}, perYear = {};
   for (const [iso, entry] of Object.entries(changes)) {
     const y = parts(iso)[0];
     const yd = (touched[y] ||= { ...(state.years[y] || {}) });
     const clean = entry && Object.fromEntries(Object.entries(entry).filter(([, v]) => v !== "" && v !== null && v !== undefined && v !== 0));
-    if (clean && Object.keys(clean).length) yd[iso] = clean; else delete yd[iso];
+    const val = clean && Object.keys(clean).length ? clean : null;
+    if (val) yd[iso] = val; else delete yd[iso];
+    (perYear[y] ||= {})[iso] = val;
   }
   // άμεση εμφάνιση (το Firestore θα επιβεβαιώσει)
   Object.assign(state.years, touched); rebuildDays(); notify();
-  await Promise.all(Object.entries(touched).map(([y, d]) => fb.putYear(y, d)));
+  await Promise.all(Object.entries(perYear).map(([y, ch]) => fb.putDays(y, ch)));
 }
 export const setDay = (iso, entry) => setDays({ [iso]: entry });
 
@@ -192,6 +217,7 @@ export async function importHistory(h) {
   if (h.settings) await saveSettings(h.settings);
   if (h.profile) await saveProfile(h.profile);
   if (h.signature?.b64) await saveSignature(h.signature);
+  for (const [id, t] of Object.entries(h.templates || {})) if (t?.b64) await saveTemplate(id, t);
   // σταθερά ids ώστε μια δεύτερη εισαγωγή να μη δημιουργεί διπλά
   for (const [i, r] of (h.repo || []).entries()) await saveRepo({ ...r, id: `h${i}-${r.date}` });
   for (const [i, r] of (h.blood || []).entries()) await saveBlood({ ...r, id: `h${i}-${r.date}` });
@@ -205,7 +231,7 @@ export async function importHistory(h) {
 /** Πλήρες αντίγραφο ασφαλείας (ίδια μορφή με το history.json) */
 export function backupData() {
   return {
-    version: 1, exportedAt: new Date().toISOString(), settings: state.settings, kinds: state.kinds, profile: state.profile, signature: state.signature,
+    version: 1, exportedAt: new Date().toISOString(), settings: state.settings, kinds: state.kinds, profile: state.profile, signature: state.signature, templates: state.templates,
     repo: state.repo.map(({ id, ...r }) => r), blood: state.blood.map(({ id, ...r }) => r), days: state.days, ots: state.ots,
   };
 }

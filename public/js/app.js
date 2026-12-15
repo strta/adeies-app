@@ -12,6 +12,7 @@ const ROUTES = {
 };
 
 const $ = (id) => document.getElementById(id);
+let shownError = false;
 const current = () => (location.hash.replace(/^#\//, "") || "month").split("?")[0];
 
 function render() {
@@ -27,6 +28,7 @@ function render() {
   }
   if ($("dlg").open) return;
   if (!state.ready) { $("view").innerHTML = `<div class="empty">Φόρτωση…</div>`; return; }
+  if (state.error && !shownError) { shownError = true; toast(state.error, 8000); }
   const scroll = window.scrollY;
   fn($("view"));
   window.scrollTo(0, scroll);

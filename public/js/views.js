@@ -223,6 +223,7 @@ async function editDay(iso) {
     }
     if (range && !entry.k) {
       // «Καμία» σε διάστημα = αφαίρεση του είδους από όλες τις ημέρες
+      if (!e.k && !(await confirmDlg(`Αφαίρεση όλων των ειδών από ${dmy(range[0])} έως ${dmy(range[1])};`, "Αφαίρεση", true))) return;
       await clearRange(null);
       await setDay(iso, entry);
       toast("Αφαιρέθηκε το είδος από το διάστημα");
@@ -474,7 +475,9 @@ const ST_LABEL = { missingApp: "Λείπει εδώ", missingOts: "Λείπει 
 
 export function renderOts(el) {
   const y = otsYear;
-  const from = y ? `${y}-01-01` : "2000-01-01", to = y ? `${y}-12-31` : "2100-12-31";
+  // «Όλα» = από την έναρξη του ιστορικού της εφαρμογής (πιο πριν δεν υπάρχουν καταχωρήσεις για σύγκριση)
+  const firstDay = Object.keys(state.days).sort()[0] || `${settings().leaveStartYear || 2022}-01-01`;
+  const from = y ? `${y}-01-01` : firstDay.slice(0, 4) + "-01-01", to = y ? `${y}-12-31` : "2100-12-31";
   const r = reconcile(state.days, state.ots, kinds(), from, to);
   const rows = r.rows.filter((x) => otsAll || !(x.status === "missingOts" && x.afterLast));
   const counts = rows.reduce((a, x) => ((a[x.status] = (a[x.status] || 0) + 1), a), {});
@@ -564,7 +567,8 @@ export function renderSettings(el) {
   const s = settings();
   const list = kinds();
   const y = now[0];
-  const missingHol = Object.keys(greekHolidays(y)).filter((d) => weekday(d) >= 1 && weekday(d) <= 5 && !state.days[d]?.k);
+  const holYears = now[1] >= 11 ? [y, y + 1] : [y]; // από Νοέμβριο και του επόμενου έτους
+  const missingHol = holYears.flatMap((yy) => Object.keys(greekHolidays(yy))).filter((d) => d >= `${y}-01-01` && weekday(d) >= 1 && weekday(d) <= 5 && !state.days[d]?.k);
   el.innerHTML = `
     ${DEMO ? `<div class="notice">Δοκιμαστική λειτουργία: τα δεδομένα μένουν μόνο σε αυτόν τον browser.</div>` : ""}
     <h2>Λογαριασμός</h2>
@@ -579,7 +583,7 @@ export function renderSettings(el) {
 
     <h2>Αργίες</h2>
     <div class="card row between wrap">
-      <div>${missingHol.length ? `${missingHol.length} αργίες του ${y} σε καθημερινή δεν έχουν καταχωρηθεί ως ΑΡΓ:<div class="muted">${missingHol.map((d) => `${dmy(d)} ${esc(holidayName(d))}`).join(" · ")}</div>` : `Όλες οι αργίες του ${y} είναι καταχωρημένες.`}</div>
+      <div>${missingHol.length ? `${missingHol.length} αργίες του ${holYears.join(" και ")} σε καθημερινή δεν έχουν καταχωρηθεί ως ΑΡΓ:<div class="muted">${missingHol.map((d) => `${dmy(d)} ${esc(holidayName(d))}`).join(" · ")}</div>` : `Όλες οι αργίες του ${holYears.join(" και ")} είναι καταχωρημένες.`}</div>
       ${missingHol.length ? `<button class="btn" id="fillHol">Καταχώρηση</button>` : ""}
     </div>
 
