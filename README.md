@@ -60,3 +60,9 @@ Firestore: `years/{έτος}` {days: {"2026-11-25": {k, o, n}}}, `config/kinds|s
 Εγκατάσταση: script.google.com → Νέο έργο → επικόλληση `Code.gs` → Ρυθμίσεις έργου → «Εμφάνιση αρχείου appsscript.json» →
 επικόλληση `appsscript.json` → Ρυθμίσεις έργου → Ιδιότητες σεναρίου → `SA_KEY` = όλο το JSON του λογαριασμού υπηρεσίας
 (Firebase → Project settings → Service accounts → Generate new private key) → εκτέλεση `setup` → έγκριση δικαιωμάτων.
+
+## Συγχρονισμός με Google Ημερολόγιο
+`tools/drive-backup/Calendar.gs` — στο ίδιο έργο Apps Script με το backup. Κάθε 15 λεπτά γράφει σε ξεχωριστό ημερολόγιο
+«Άδειες & Υπερωρίες» τις άδειες (ολοήμερα, ενωμένα διαστήματα), δίωρες/μονόωρες και υπερωρίες (με ώρες), από 1/1 του τρέχοντος έτους.
+Τα γεγονότα που φτιάχνει έχουν ετικέτα `adeiesKey`· άλλα γεγονότα δεν τα αγγίζει.
+Εγκατάσταση: νέο αρχείο `Calendar.gs` στο έργο + το ενημερωμένο `appsscript.json` → εκτέλεση `setupCalendar`. Διακοπή: `stopCalendar`.
