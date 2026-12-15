@@ -62,7 +62,10 @@ Firestore: `years/{έτος}` {days: {"2026-11-25": {k, o, n}}}, `config/kinds|s
 (Firebase → Project settings → Service accounts → Generate new private key) → εκτέλεση `setup` → έγκριση δικαιωμάτων.
 
 ## Συγχρονισμός με Google Ημερολόγιο
-`tools/drive-backup/Calendar.gs` — στο ίδιο έργο Apps Script με το backup. Κάθε 15 λεπτά γράφει σε ξεχωριστό ημερολόγιο
+`tools/drive-backup/Calendar.gs` — στο ίδιο έργο Apps Script με το backup. Κάθε 15 λεπτά γράφει στο ημερολόγιο
 «Άδειες & Υπερωρίες» τις άδειες (ολοήμερα, ενωμένα διαστήματα), δίωρες/μονόωρες και υπερωρίες (με ώρες), από 1/1 του τρέχοντος έτους.
-Τα γεγονότα που φτιάχνει έχουν ετικέτα `adeiesKey`· άλλα γεγονότα δεν τα αγγίζει.
-Εγκατάσταση: νέο αρχείο `Calendar.gs` στο έργο + το ενημερωμένο `appsscript.json` → εκτέλεση `setupCalendar`. Διακοπή: `stopCalendar`.
+Γράφει με τον λογαριασμό υπηρεσίας (Calendar API), όχι με τον λογαριασμό Google — η Ενισχυμένη προστασία δεν επιτρέπει
+νέα δικαιώματα Ημερολογίου σε δικά μας scripts. Τα γεγονότα του έχουν `extendedProperties.private.adeiesApp=1`· άλλα δεν τα αγγίζει.
+Εγκατάσταση: Calendar API ενεργό στο project → νέο ημερολόγιο στο Google Ημερολόγιο, κοινοποίηση στο email του λογαριασμού υπηρεσίας
+με «Αλλαγή συμβάντων» → ιδιότητα σεναρίου `CAL_ID` = Αναγνωριστικό ημερολογίου → αρχείο `Calendar.gs` → εκτέλεση `setupCalendar`.
+Το `appsscript.json` μένει ίδιο. Διακοπή: `stopCalendar`.
