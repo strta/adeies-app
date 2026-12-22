@@ -572,7 +572,7 @@ export function renderSettings(el) {
   el.innerHTML = `
     ${DEMO ? `<div class="notice">Δοκιμαστική λειτουργία: τα δεδομένα μένουν μόνο σε αυτόν τον browser.</div>` : ""}
     <h2>Λογαριασμός</h2>
-    <div class="card row between wrap"><div>${esc(state.user?.email || OWNER_EMAIL)}</div><button class="btn small" id="logout">${DEMO ? "Μηδενισμός δοκιμής" : "Αποσύνδεση"}</button></div>
+    <div class="card row between wrap"><div>${esc(state.user?.email || OWNER_EMAIL)}<div class="muted small" id="appVer"></div></div><button class="btn small" id="logout">${DEMO ? "Μηδενισμός δοκιμής" : "Αποσύνδεση"}</button></div>
 
     <h2>Δεδομένα</h2>
     <div class="card">
@@ -647,6 +647,7 @@ export function renderSettings(el) {
         ${state.templates[id]?.b64 ? `<button class="btn small danger" data-treset="${id}">Επαναφορά</button>` : ""}
       </div></div>`).join("")}</div>`;
 
+  if (window.caches) caches.keys().then((k) => { const v = k.find((x) => x.startsWith("adeies-v")); const e = el.querySelector("#appVer"); if (v && e) e.textContent = "Έκδοση " + v.slice(7); }).catch(() => {});
   el.querySelector("#logout").addEventListener("click", async () => { if (await confirmDlg(DEMO ? "Διαγραφή όλων των δοκιμαστικών δεδομένων;" : "Αποσύνδεση;", "OK", DEMO)) logout(); });
   el.querySelector("#histFile").addEventListener("change", async (ev) => {
     const f = ev.target.files[0]; if (!f) return;
