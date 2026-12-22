@@ -213,11 +213,16 @@ export function profileValues(p = {}) {
 /** Τσεκάρει τα κουτιά (FORMCHECKBOX) των παραγράφων που το κείμενό τους είναι μία από τις ετικέτες */
 function checkBoxes(doc, labels) {
   const want = new Set(labels.map((l) => l.trim()));
+  // Το Word δείχνει το <w:checked> (τρέχουσα κατάσταση) αν υπάρχει· αλλιώς το <w:default>.
+  // Γι' αυτό ορίζονται και τα δύο: τσεκαρισμένο στις ετικέτες που ζητήθηκαν, αλλιώς αποτσεκαρισμένο.
+  const setBox = (box, on) => box
+    .replace(/<w:checked(?:\s+w:val="[^"]*")?\s*\/>/g, "")
+    .replace(/<w:default w:val="[^"]*"\s*\/>/, `<w:default w:val="${on ? 1 : 0}"/>${on ? "<w:checked/>" : ""}`);
   return doc.replace(/<w:p\b(?:(?!<w:p\b).)*?<\/w:p>/gs, (p) => {
     if (!p.includes("FORMCHECKBOX")) return p;
     const text = [...p.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((m) => m[1]).join("").replace(/\s+/g, " ").trim();
-    if (!want.has(text)) return p;
-    return p.replace(/(<w:checkBox>(?:(?!<\/w:checkBox>).)*?<w:default w:val=")0(")/s, "$11$2");
+    const on = want.has(text);
+    return p.replace(/<w:checkBox>.*?<\/w:checkBox>/gs, (box) => setBox(box, on));
   });
 }
 
