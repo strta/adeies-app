@@ -54,7 +54,10 @@ function syncCalendar() {
     const settings = config.settings || {};
     const year = Number(Utilities.formatDate(new Date(), TZ, "yyyy"));
     const from = year + "-01-01", to = (year + 2) + "-12-31";
-    const plan = planEvents(days, kinds, settings, from, to);
+    // Το σχέδιο ξεκινά 3 μήνες νωρίτερα, ώστε μια άδεια που περνά από τον Δεκέμβριο στον Ιανουάριο
+    // να έχει το ίδιο κλειδί με το γεγονός που ήδη υπάρχει (αλλιώς στην αλλαγή του έτους θα σβηνόταν).
+    // Γεγονότα που τελειώνουν πριν από το «from» δεν τα αγγίζουμε.
+    const plan = planEvents(days, kinds, settings, addDays(from, -92), to).filter((p) => (p.end || p.start) >= from);
 
     const existing = {};
     listAppEvents(from + "T00:00:00+02:00", addDays(to, 1) + "T00:00:00+02:00").forEach((ev) => {
@@ -166,7 +169,7 @@ function planEvents(days, kinds, settings, from, to) {
     const desc = (n > 1 ? "Από " + dmyOf(block.from) + " έως " + dmyOf(block.to) + " · " + n + " ημέρες" : dmyOf(block.from)) +
       (block.notes.length ? "\n" + block.notes.join("\n") : "") + "\n\nΑπό την εφαρμογή Άδειες & Υπερωρίες";
     out.push({ key: "L|" + block.k + "|" + block.from, title: title, description: desc, allDay: true, start: block.from, end: block.to,
-      color: KIND_COLORS[block.k] || null, sig: [title, block.from, block.to, desc].join("§") });
+      color: KIND_COLORS[block.k] || null, sig: [title, block.from, block.to, desc, KIND_COLORS[block.k] || ""].join("§") });
     block = null;
   };
   isos.forEach((d) => {
@@ -177,7 +180,7 @@ function planEvents(days, kinds, settings, from, to) {
       const title = names[e.k] || e.k;
       const desc = dmyOf(d) + (e.n ? "\n" + e.n : "") + "\n\nΑπό την εφαρμογή Άδειες & Υπερωρίες";
       out.push({ key: "S|" + d, title: title, description: desc, allDay: true, start: d, end: d,
-        color: KIND_COLORS[e.k] || null, sig: [title, d, desc].join("§") });
+        color: KIND_COLORS[e.k] || null, sig: [title, d, desc, KIND_COLORS[e.k] || ""].join("§") });
       return;
     }
     if (block && block.k === e.k) {
