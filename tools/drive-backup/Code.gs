@@ -1,12 +1,12 @@
 /**
- * Εβδομαδιαίο αντίγραφο ασφαλείας της εφαρμογής «Άδειες & Υπερωρίες» στο Google Drive.
+ * Καθημερινό αντίγραφο ασφαλείας της εφαρμογής «Άδειες & Υπερωρίες» στο Google Drive.
  *
  * Τρέχει στον λογαριασμό Google του ιδιοκτήτη (script.google.com), διαβάζει το Firestore
  * με τον λογαριασμό υπηρεσίας του Firebase (κλειδί στην ιδιότητα SA_KEY) και ενημερώνει το adeies-backup.json στον φάκελο «Άδειες» (ένα αρχείο, αντικαθίσταται).
  * Η μορφή είναι ίδια με το «Αντίγραφο ασφαλείας» της εφαρμογής, άρα γίνεται επαναφορά από
  * Ρυθμίσεις → Εισαγωγή ιστορικού.
  *
- * Εγκατάσταση: βάλε το κλειδί στην ιδιότητα σεναρίου SA_KEY και τρέξε μία φορά τη setup() — φτιάχνει το χρονοδιάγραμμα (κάθε Δευτέρα 03:00–04:00)
+ * Εγκατάσταση: βάλε το κλειδί στην ιδιότητα σεναρίου SA_KEY και τρέξε μία φορά τη setup() — φτιάχνει το χρονοδιάγραμμα (κάθε μέρα 03:00–04:00)
  * και παίρνει αμέσως ένα πρώτο αντίγραφο.
  */
 const PROJECT_ID = "adeies-stratos";
@@ -18,9 +18,9 @@ function setup() {
     .filter((t) => t.getHandlerFunction() === "backup")
     .forEach((t) => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger("backup").timeBased()
-    .onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(3).inTimezone("Europe/Athens").create();
+    .everyDays(1).atHour(3).inTimezone("Europe/Athens").create();
   backup();
-  Logger.log("Έτοιμο: αντίγραφο κάθε Δευτέρα 03:00–04:00 (ώρα Ελλάδας).");
+  Logger.log("Έτοιμο: αντίγραφο κάθε μέρα 03:00–04:00 (ώρα Ελλάδας).");
 }
 
 function backup() {
