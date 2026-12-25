@@ -567,6 +567,7 @@ export function renderSettings(el) {
   const s = settings();
   const list = kinds();
   const y = now[0];
+  const rbyYears = []; for (let yy = Number(s.leaveStartYear) || 2022; yy <= y + 1; yy++) rbyYears.push(yy);
   const holYears = now[1] >= 11 ? [y, y + 1] : [y]; // από Νοέμβριο και του επόμενου έτους
   const missingHol = holYears.flatMap((yy) => Object.keys(greekHolidays(yy))).filter((d) => d >= `${y}-01-01` && weekday(d) >= 1 && weekday(d) <= 5 && !state.days[d]?.k);
   el.innerHTML = `
@@ -603,6 +604,20 @@ export function renderSettings(el) {
       <tbody id="kbody">${list.map((k, i) => kindRow(k, i)).join("")}</tbody>
     </table>
     <div class="row wrap" style="margin-top:10px;padding:0 14px"><button class="btn" id="kadd">+ Είδος</button><button class="btn primary" id="ksave">Αποθήκευση ειδών</button></div></div>
+
+    <h2>Δικαίωμα ανά έτος</h2>
+    <div class="card">
+      <p class="muted" style="margin-top:0">Συμπλήρωσε μόνο τις χρονιές που το δικαίωμα διαφέρει από το σταθερό «Δικ./έτος» (π.χ. περισσότερες μέρες λόγω ετών υπηρεσίας).
+        Κενό = το σταθερό (φαίνεται αχνά). Για την κανονική επηρεάζει και τη μεταφορά των επόμενων ετών.</p>
+      <div class="scroll-x"><table class="t" id="rby">
+        <thead><tr><th>Είδος</th>${rbyYears.map((yy) => `<th>${yy}</th>`).join("")}</tr></thead>
+        <tbody>${list.filter((k) => k.balance === "carry" || k.balance === "annual").map((k) => `<tr><td>${esc(k.name)}</td>${rbyYears.map((yy) => {
+          const o = (s.rightsByYear || []).find((r) => r.code === k.code && Number(r.year) === yy);
+          return `<td><input type="number" min="0" step="0.5" style="width:64px" data-code="${esc(k.code)}" data-year="${yy}" value="${o ? esc(o.days) : ""}" placeholder="${k.rights || 0}"></td>`;
+        }).join("")}</tr>`).join("")}</tbody>
+      </table></div>
+      <div class="row wrap" style="margin-top:10px"><button class="btn primary" id="rbySave">Αποθήκευση</button></div>
+    </div>
 
     <h2>Στοιχεία εγγράφων</h2>
     <div class="card">
@@ -681,6 +696,12 @@ export function renderSettings(el) {
     kbody.insertAdjacentHTML("beforeend", kindRow({ code: "", name: "", rights: 0, balance: "none", absence: true, color: "#607d8b", ots: [] }, kbody.children.length));
   });
   kbody.addEventListener("click", (e) => { if (e.target.matches("[data-kdel]")) e.target.closest("tr").remove(); });
+  el.querySelector("#rbySave").addEventListener("click", async () => {
+    const out = [...el.querySelectorAll("#rby input")].filter((i) => i.value.trim() !== "")
+      .map((i) => ({ code: i.dataset.code, year: Number(i.dataset.year), days: Number(i.value) }));
+    await saveSettings({ rightsByYear: out });
+    toast("Αποθηκεύτηκε");
+  });
   el.querySelector("#ksave").addEventListener("click", async () => {
     const out = [...kbody.querySelectorAll("tr")].map((tr, i) => {
       const v = (n) => tr.querySelector(`[name=${n}]`);

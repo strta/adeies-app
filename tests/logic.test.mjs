@@ -79,6 +79,18 @@ t("Υπογράφοντες ανά ημερομηνία", () => {
   assert.equal(n.name1, "Γ"); assert.equal(n.title1, "Η ΠΡΟΪΣΤΑΜΕΝΗ"); assert.equal(n.name2, undefined);
   assert.equal(L.signersFor({ signer1: "Χ" }, "2026-01-31").name1, "Χ");
 });
+t("Δικαίωμα ανά έτος", () => {
+  const kinds = [{ code: "ΑΔΕ", rights: 25, balance: "carry" }, { code: "ΑΣΘ", rights: 6, balance: "annual" }];
+  const days = { "2023-03-01": { k: "ΑΔΕ" }, "2024-03-01": { k: "ΑΣΘ" } };
+  const base = { leaveStartYear: 2022, leaveCarry: 10 };
+  const b0 = L.balances({ days, kinds, settings: base }, 2024);
+  assert.equal(b0[0].carry, 10 + 50 - 1); assert.equal(b0[0].earned, 25);
+  const s = { ...base, rightsByYear: [{ code: "ΑΔΕ", year: 2023, days: 26 }, { code: "ΑΔΕ", year: 2024, days: 27 }, { code: "ΑΣΘ", year: 2024, days: 3 }] };
+  const b = L.balances({ days, kinds, settings: s }, 2024);
+  assert.equal(b[0].carry, 10 + 25 + 26 - 1); assert.equal(b[0].earned, 27); assert.equal(b[0].remaining, 60 + 27);
+  assert.equal(b[1].earned, 3); assert.equal(b[1].remaining, 2);
+  assert.equal(L.balances({ days, kinds, settings: s }, 2025)[0].earned, 25);
+});
 console.log(`\n${n} έλεγχοι πέρασαν`);
 t("Όριο δίωρων/μονόωρων 4 ώρες/μήνα", () => {
   const kinds = [{ code: "ΔΙΩ" }, { code: "ΜΟΝ" }, { code: "ΥΠΔΙΩ" }];

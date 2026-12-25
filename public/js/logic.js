@@ -119,6 +119,12 @@ export function usageByYear(days, code) {
  *   blood : ημέρες από αιμοδοσίες − χρήση
  *   annual: δικαίωμα έτους − χρήση έτους
  */
+// Δικαίωμα ενός είδους για ένα έτος: εξαίρεση από τις Ρυθμίσεις, αλλιώς το σταθερό «Δικ./έτος».
+export function rightsFor(k, year, settings = {}) {
+  const o = (settings.rightsByYear || []).find((r) => r.code === k.code && Number(r.year) === Number(year));
+  return o && o.days !== "" && o.days != null && !Number.isNaN(Number(o.days)) ? Number(o.days) : Number(k.rights) || 0;
+}
+
 export function balances({ days, kinds, repo = [], blood = [], settings = {} }, y) {
   const start = Number(settings.leaveStartYear) || 2022;
   const carry0 = Number(settings.leaveCarry) || 0;
@@ -128,10 +134,12 @@ export function balances({ days, kinds, repo = [], blood = [], settings = {} }, 
     const u = usageByYear(days, k.code);
     const used = u[y] || 0;
     const before = Object.entries(u).filter(([yy]) => Number(yy) < y).reduce((a, [, v]) => a + v, 0);
-    const rights = Number(k.rights) || 0;
+    const rights = rightsFor(k, y, settings);
     let carry = 0, earned = 0;
     if (k.balance === "carry") {
-      carry = carry0 + rights * Math.max(0, y - start) - before;
+      let past = 0;
+      for (let yy = start; yy < y; yy++) past += rightsFor(k, yy, settings);
+      carry = carry0 + past - before;
       earned = rights;
     } else if (k.balance === "repo" || k.balance === "repoP") {
       const list = repo.filter((r) => (r.kind || "ΡΕΠ") === k.code);

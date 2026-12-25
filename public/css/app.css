@@ -201,3 +201,6 @@ dialog .scroll-y table.t th:first-child, dialog .scroll-y table.t td:first-child
 @media (min-width: 900px) and (max-width: 1199px) {
   .day { min-height: clamp(82px, calc((100vh - 260px) / 6), 130px); }
 }
+
+#rby input::placeholder { color: var(--muted); opacity: .45; }
+#rby input:not(:placeholder-shown) { font-weight: 700; border-color: var(--accent, #1e5aa8); }
